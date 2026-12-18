@@ -1,8 +1,8 @@
 'use client';
 
-import { use } from 'react';
+import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useApiData } from '@/lib/UseApiData';
+import { lookup } from '@/lib/apiClient';
 import { Download, Printer, CheckCircle, ArrowLeft } from 'lucide-react';
 import { downloadReceiptPDF, type ReceiptData } from '@/lib/PdfReceipt';
 
@@ -15,11 +15,7 @@ export default function NotaPublikPage({
 }) {
   const { kode } = use(params);
 
-  // Diambil dari endpoint publik /nota/{kode} yang datanya sudah disamarkan
-  // di server. Sebelumnya halaman ini meng-import src/data/transaksi.json,
-  // sehingga nama dan nomor telepon SELURUH pembeli ikut terkirim ke bundle
-  // JavaScript setiap pengunjung situs.
-  const { data, loading, error } = useApiData<{
+  type Nota = {
     kode_nota: string;
     nama_pembeli: string | null;
     metode_bayar: string;
@@ -30,7 +26,25 @@ export default function NotaPublikPage({
     kembalian: number;
     created_at: string | null;
     items: { nama_item: string; jumlah: number; harga: number; subtotal: number; tipe: string }[];
-  }>(`/nota/${encodeURIComponent(kode)}`, (json) => json.data as never);
+  };
+  const [result, setResult] = useState<{ ref: string; data?: Nota; unavailable?: boolean } | null>(null);
+  useEffect(() => {
+    let active = true;
+    // A URL fragment is not sent to the hosting server or included in the request path.
+    const grant = new URLSearchParams(window.location.hash.slice(1)).get('akses');
+    if (!grant) {
+      void Promise.resolve().then(() => { if (active) setResult({ ref: kode }); });
+    } else {
+      lookup<Nota>('nota', kode, grant).then(data => {
+        if (active) setResult({ ref: kode, data });
+      }).catch(error => {
+        if (active) setResult({ ref: kode, unavailable: error.message !== 'denied' });
+      });
+    }
+    return () => { active = false; };
+  }, [kode]);
+  const loading = result?.ref !== kode;
+  const data = !loading ? result?.data : undefined;
 
   const receipt: ReceiptData | null = data
     ? {
@@ -60,24 +74,24 @@ export default function NotaPublikPage({
     );
   }
 
-  if (error || !receipt) {
+  if (!receipt) {
     return (
       <div className="min-h-screen bg-neutral-100/70 py-8 px-4 flex flex-col items-center justify-center">
         <div className="w-full max-w-md text-center space-y-3">
           <span className="rl-logo text-xl text-[#de1f26]">REDL<i>INE</i></span>
           <h1 className="font-bold text-sm uppercase tracking-wider text-neutral-900">
-            Nota tidak ditemukan
+            Nota tidak dapat dibuka
           </h1>
           <p className="text-xs text-neutral-500">
-            Kode nota <span className="font-mono font-semibold">{kode}</span> tidak terdaftar.
-            Periksa kembali kode pada struk Anda.
+            {result?.unavailable ? 'Layanan belum tersedia. Coba lagi nanti.' :
+              'Gunakan tautan pribadi dari toko. Jika tautan lama atau sudah kedaluwarsa, minta tautan baru.'}
           </p>
           <Link
-            href="/"
+            href="/cek-servis"
             className="text-xs font-semibold text-neutral-500 hover:text-neutral-900 inline-flex items-center gap-1 no-underline"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Kembali ke Beranda</span>
+            <span>Masukkan nomor dan kode akses</span>
           </Link>
         </div>
       </div>

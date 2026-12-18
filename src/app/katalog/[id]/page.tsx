@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { fetchProdukDetail } from '@/lib/apiClient';
+import { fetchProdukDetail } from '@/lib/server/product';
 import { createWhatsAppLink } from '@/lib/whatsapp';
 import { Produk } from '@/types';
 import ProductCard from '@/components/ui/ProductCard';
@@ -79,9 +79,9 @@ export default async function ProductDetailPage({
 
         <div className="pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-neutral-100">
           <div>
-            <div className="text-xs text-neutral-500">Harga &amp; Ketersediaan</div>
+            <div className="text-xs text-neutral-500">Ketersediaan{produk.merk ? ` · ${produk.merk}` : ''}</div>
             <div className="text-sm font-semibold text-neutral-800">
-              Hubungi CS untuk penawaran terbaik &amp; stok real-time
+              {produk.tersedia === true ? 'Tersedia' : produk.tersedia === false ? 'Tidak tersedia saat ini' : 'Konfirmasi stok melalui WhatsApp'}
             </div>
           </div>
 

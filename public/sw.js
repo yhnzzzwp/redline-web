@@ -2,7 +2,7 @@
 // Versi dinaikkan ke v2: handler 'activate' menghapus cache dengan nama lain,
 // sehingga HTML halaman internal yang terlanjur tersimpan di perangkat lama
 // ikut terhapus saat service worker ini aktif.
-const CACHE_NAME = 'redline-pos-v3';
+const CACHE_NAME = 'redline-pos-v4';
 
 // Hanya halaman publik yang di-precache.
 // '/pos' SENGAJA tidak ada di sini: ia rute terproteksi, dan men-precache-nya
@@ -65,7 +65,7 @@ self.addEventListener('fetch', (event) => {
 
   if (
     url.origin !== self.location.origin ||
-    url.pathname.startsWith('/api') ||
+    startsWithAny(url.pathname, ['/api', '/nota', '/perangkat', '/admin', '/pos']) ||
     request.method !== 'GET'
   ) {
     return;

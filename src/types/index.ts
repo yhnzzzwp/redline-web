@@ -12,6 +12,8 @@ export interface Produk {
   nama_produk: string;
   deskripsi_produk?: string;
   show_katalog: boolean;
+  merk?: string | null;
+  tersedia?: boolean | null;
   kategori?: Kategori;
   created_at?: string;
   updated_at?: string;
@@ -30,6 +32,8 @@ export interface Promo {
   aktif: boolean;
   foto_promo?: string;
 }
+
+export type PublicPromo = Pick<Promo, 'id' | 'nama_promo' | 'aktif' | 'waktu_mulai' | 'waktu_berakhir'>;
 
 export interface ServicePart {
   nama_part: string;
@@ -50,17 +54,6 @@ export interface ServiceDetail {
   status: string;
   status_warna: string;
   merk_model?: string;
-  nama_customer?: string;
-  nomor_hp_customer?: string;
-  keluhan?: string;
-  catatan_solusi?: string;
-  tanggal_masuk?: string;
-  estimasi_selesai?: string;
-  tanggal_selesai?: string;
-  biaya_service: number;
-  biaya_parts: number;
-  total_biaya: number;
-  parts: ServicePart[];
   riwayat: ServiceRiwayat[];
 }
 

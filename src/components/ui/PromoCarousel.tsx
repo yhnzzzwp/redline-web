@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Promo } from '@/types';
-import { Tag, ChevronLeft, ChevronRight } from 'lucide-react';
+import { PublicPromo } from '@/types';
+import { ChevronLeft, ChevronRight, MessageCircle } from 'lucide-react';
+import { createGeneralWhatsAppLink } from '@/lib/whatsapp';
 
-export default function PromoCarousel({ promos }: { promos: Promo[] }) {
+export default function PromoCarousel({ promos }: { promos: PublicPromo[] }) {
   const [currentIndex, setCurrentIndex] = useState(0);
 
   useEffect(() => {
@@ -17,7 +18,7 @@ export default function PromoCarousel({ promos }: { promos: Promo[] }) {
 
   if (!promos || promos.length === 0) return null;
 
-  const current = promos[currentIndex];
+  const current = promos[currentIndex % promos.length];
 
   return (
     <div className="rl-promo-card p-6 md:p-8 shadow-xl mb-8">
@@ -31,23 +32,9 @@ export default function PromoCarousel({ promos }: { promos: Promo[] }) {
             {current.nama_promo}
           </h2>
 
-          <div className="flex items-baseline gap-3 pt-1">
-            <span className="text-3xl md:text-4xl font-extrabold font-['Barlow_Condensed'] text-white">
-              {current.tipe_promo === 'Persen'
-                ? `Diskon ${current.besar_promo}%`
-                : `Hemat Rp ${current.besar_promo.toLocaleString('id-ID')}`}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3 pt-2">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-black/40 border border-white/15 text-white rl-mono text-xs font-bold">
-              <Tag className="w-3.5 h-3.5 text-[#ff4b51]" />
-              <span>{current.kode_promo}</span>
-            </div>
-            <span className="text-xs text-white/80">
-              Gunakan saat bertransaksi di toko
-            </span>
-          </div>
+          <a href={createGeneralWhatsAppLink()} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold text-white underline">
+            <MessageCircle className="w-4 h-4" /> Tanyakan penawaran via WhatsApp
+          </a>
         </div>
 
       </div>

@@ -13,7 +13,7 @@ export default function Navbar() {
 
   const navLinks = [
     { label: 'Beranda', href: '/', icon: Home },
-    { label: 'Lacak Servis', href: '/cek-servis', icon: Wrench },
+    { label: 'Lacak Servis & Nota', href: '/cek-servis', icon: Wrench },
     { label: 'Tentang Kami', href: '/about', icon: Info },
   ];
 

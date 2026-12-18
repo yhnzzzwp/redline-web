@@ -1,57 +1,30 @@
-import { cookies } from 'next/headers';
+import { createHmac } from 'node:crypto';
+import { isIP } from 'node:net';
 
-/**
- * Lapisan server BFF (Backend-for-Frontend).
- *
- * Berkas ini HANYA boleh diimpor kode sisi server (Route Handler / Server
- * Component). Ia tidak pernah ikut ke bundle browser.
- */
-
-/** Nama cookie sesi. HttpOnly — tidak akan pernah terbaca JavaScript. */
-export const SESSION_COOKIE = 'redline_session';
-
-/**
- * Alamat backend API (Flask / legacy Laravel).
- *
- * SENGAJA tanpa awalan NEXT_PUBLIC_. Variabel tanpa awalan itu tidak
- * di-inline Next.js ke bundle klien, sehingga alamat backend beserta skema
- * rutenya tidak pernah terlihat oleh pengunjung — memangkas permukaan
- * pemetaan endpoint bagi penyerang.
- */
-export function backendBaseUrl(): string {
-  return process.env.API_BASE_URL || 'http://localhost:8080/api/v1';
-}
-
-/** Ambil token dari cookie HttpOnly. Hanya bisa dipanggil di server. */
-export async function sessionToken(): Promise<string | null> {
-  const store = await cookies();
-  return store.get(SESSION_COOKIE)?.value ?? null;
-}
-
-/**
- * Daftar putih header yang boleh diteruskan ke backend.
- *
- * Header dari klien TIDAK diteruskan begitu saja: Authorization, Cookie, dan
- * Host yang dikirim browser sengaja dibuang supaya klien tidak bisa
- * menyuntikkan kredensial atau memalsukan Host ke backend lewat proksi ini.
- */
-const HEADER_DITERUSKAN = ['content-type', 'accept'];
-
-export function headerAman(masuk: Headers): Headers {
-  const keluar = new Headers();
-  for (const nama of HEADER_DITERUSKAN) {
-    const nilai = masuk.get(nama);
-    if (nilai) keluar.set(nama, nilai);
+export function backendBaseUrl() {
+  const value = process.env.API_BASE_URL || 'http://localhost:3000/api/v1';
+  const url = new URL(value);
+  if (url.username || url.password || url.search || url.hash || !/^\/api\/v1\/?$/.test(url.pathname) ||
+      !['https:', 'http:'].includes(url.protocol) ||
+      (url.protocol !== 'https:' && (process.env.VERCEL || !['localhost', '127.0.0.1'].includes(url.hostname)))) {
+    throw new Error('Invalid staff API configuration');
   }
-  return keluar;
+  return value.replace(/\/+$/, '');
 }
 
-export function opsiCookieSesi(maxAgeDetik: number) {
-  return {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict' as const,
-    path: '/',
-    maxAge: maxAgeDetik,
-  };
+export function publicRoute(method: string, path: string[]) {
+  if (path.some(p => !/^[a-z0-9]+$/.test(p))) return false;
+  const route = path.join('/');
+  return method === 'GET'
+    ? ['health', 'kategori', 'promo', 'katalog'].includes(route) || /^katalog\/[0-9]+$/.test(route)
+    : method === 'POST' && ['service/cek', 'nota/cek'].includes(route);
+}
+
+// Only accept the platform's client IP, never a caller-supplied Redline header.
+export function upstreamHeaders(incoming: Pick<Headers, 'get'>) {
+  const key = process.env.REDLINE_API_KEY ?? '';
+  if (!/^[a-f0-9]{64}$/i.test(key)) throw new Error('API key unavailable');
+  const ip = process.env.VERCEL === '1' ? incoming.get('x-vercel-forwarded-for')?.trim() : undefined;
+  const client = createHmac('sha256', key).update('public:' + (ip && isIP(ip) ? ip : 'local')).digest('hex');
+  return { 'Content-Type': 'application/json', 'X-API-Key': key, 'X-Redline-Client': client };
 }

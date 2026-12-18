@@ -25,7 +25,13 @@ export function proxy(request: NextRequest) {
   response.headers.set('Content-Security-Policy', buildCsp(isDev))
   response.headers.set('X-Content-Type-Options', 'nosniff')
   response.headers.set('X-Frame-Options', 'DENY')
-  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
+  const sensitive = /^\/(api|admin|pos|nota|cek-servis|perangkat)(?:\/|$)/.test(request.nextUrl.pathname)
+  response.headers.set('Referrer-Policy', sensitive ? 'no-referrer' : 'strict-origin-when-cross-origin')
+  if (sensitive) {
+    response.headers.set('Cache-Control', 'private, no-store')
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  }
+  if (!isDev) response.headers.set('Strict-Transport-Security', 'max-age=31536000')
   response.headers.set('X-XSS-Protection', '0')
   return response
 }

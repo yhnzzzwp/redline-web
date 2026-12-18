@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { fetchKatalog, fetchKategori, fetchPromos } from '@/lib/apiClient';
-import { Kategori, Produk, Promo } from '@/types';
+import { Kategori, Produk, PublicPromo } from '@/types';
 import ProductCard from '@/components/ui/ProductCard';
 import PromoCarousel from '@/components/ui/PromoCarousel';
 import { useConnection } from '@/lib/connection';
@@ -12,11 +12,14 @@ export default function HomePage() {
   const { isOnline } = useConnection();
   const [products, setProducts] = useState<Produk[]>([]);
   const [categories, setCategories] = useState<Kategori[]>([]);
-  const [promos, setPromos] = useState<Promo[]>([]);
+  const [promos, setPromos] = useState<PublicPromo[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<number | undefined>();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterOpen, setFilterOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [lastPage, setLastPage] = useState(1);
+  const [catalogError, setCatalogError] = useState(false);
 
   useEffect(() => {
     async function initData() {
@@ -34,14 +37,16 @@ export default function HomePage() {
     let active = true;
 
     async function loadProducts() {
-      const res = await fetchKatalog({
-        kategori: selectedCategory,
-        cari: searchTerm || undefined,
-      });
-      if (active) {
-        setProducts(res.data);
-        setLoading(false);
-      }
+      setLoading(true);
+      setCatalogError(false);
+      try {
+        const res = await fetchKatalog({ kategori: selectedCategory, cari: searchTerm || undefined, page });
+        if (active) {
+          setProducts(res.data);
+          setLastPage(res.pagination.last_page);
+        }
+      } catch { if (active) { setProducts([]); setCatalogError(true); } }
+      finally { if (active) setLoading(false); }
     }
 
     const timer = setTimeout(() => {
@@ -52,11 +57,12 @@ export default function HomePage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [selectedCategory, searchTerm]);
+  }, [selectedCategory, searchTerm, page, isOnline]);
 
   const handleResetFilter = () => {
     setSelectedCategory(undefined);
     setSearchTerm('');
+    setPage(1);
   };
 
   const displayedPromos = isOnline ? promos : [];
@@ -146,7 +152,7 @@ export default function HomePage() {
                     type="text"
                     placeholder="Cari produk..."
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
                     className="rl-input text-sm"
                   />
                 </div>
@@ -158,11 +164,7 @@ export default function HomePage() {
                   <select
                     id="filter-kategori"
                     value={selectedCategory || ''}
-                    onChange={(e) =>
-                      setSelectedCategory(
-                        e.target.value ? Number(e.target.value) : undefined
-                      )
-                    }
+                    onChange={(e) => { setSelectedCategory(e.target.value ? Number(e.target.value) : undefined); setPage(1); }}
                     className="rl-select text-sm"
                   >
                     <option value="">Semua Kategori</option>
@@ -197,6 +199,8 @@ export default function HomePage() {
                   />
                 ))}
               </div>
+            ) : catalogError ? (
+              <div className="rl-card p-8 text-center text-sm text-neutral-600">Katalog belum dapat dimuat. Silakan konfirmasi produk melalui WhatsApp.</div>
             ) : products.length === 0 ? (
               <div className="rl-card p-12 text-center text-neutral-400">
                 <p className="text-sm mb-2">Tidak ada produk yang cocok dengan filter.</p>
@@ -215,6 +219,11 @@ export default function HomePage() {
                 ))}
               </div>
             )}
+            {!loading && !catalogError && lastPage > 1 && <div className="flex items-center justify-center gap-3 mt-5 text-xs">
+              <button type="button" className="btn-ghost px-3 py-2" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Sebelumnya</button>
+              <span>Halaman {page} dari {lastPage}</span>
+              <button type="button" className="btn-ghost px-3 py-2" disabled={page >= lastPage} onClick={() => setPage(p => p + 1)}>Berikutnya</button>
+            </div>}
           </div>
         </div>
       </section>

@@ -38,3 +38,6 @@ Dockerfile
 AGENTS.md
 CLAUDE.md
 src/data/
+*.env
+*.env.*
+!.env.example

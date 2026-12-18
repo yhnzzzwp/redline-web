@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { fetchCekServis } from '@/lib/apiClient';
 import { ServiceDetail } from '@/types';
 import ServiceTimeline from '@/components/ui/ServiceTimeline';
@@ -8,6 +9,9 @@ import { createGeneralWhatsAppLink } from '@/lib/whatsapp';
 import { AlertCircle, CheckCircle, Wrench, RefreshCw, MessageCircle } from 'lucide-react';
 
 export default function CekServisPage() {
+  const router = useRouter();
+  const [mode, setMode] = useState<'servis' | 'nota'>('servis');
+  const [access, setAccess] = useState('');
   const [resi, setResi] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -16,14 +20,19 @@ export default function CekServisPage() {
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!resi.trim()) return;
+    if (!resi.trim() || !access.trim() || loading) return;
+    if (mode === 'nota') {
+      if (!/^[A-Za-z0-9._~-]{1,100}$/.test(resi.trim())) { setError('Nomor nota tidak valid.'); return; }
+      router.push(`/nota/${encodeURIComponent(resi.trim())}#${new URLSearchParams({ akses: access.trim() })}`);
+      return;
+    }
 
     setLoading(true);
     setError(null);
     setIsConnectionError(false);
     setData(null);
 
-    const res = await fetchCekServis(resi.trim());
+    const res = await fetchCekServis(resi.trim(), access);
     if (res.success && res.data) {
       setData(res.data);
     } else {
@@ -49,36 +58,47 @@ export default function CekServisPage() {
         <div className="rl-kicker mb-2">
           Pit stop <b>servis</b>
         </div>
-        <h1 className="rl-page-title">Lacak Status Servis</h1>
+        <h1 className="rl-page-title">Lacak Servis &amp; Nota</h1>
         <p className="text-neutral-500 text-sm max-w-md mx-auto leading-relaxed">
-          Pantau perkembangan perbaikan laptop dan PC Anda secara real-time langsung dari sistem bengkel Redline.
+          Cek status servis atau buka nota pribadi dari toko. Tidak perlu membuat akun.
         </p>
         <div className="rl-ticks max-w-xs mx-auto mt-4"></div>
       </div>
 
       <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         <div className="rl-card p-6 text-center" data-reveal>
-          <h3 className="rl-section-title mb-3">Masukkan Nomor Resi</h3>
-          <form onSubmit={handleSubmit} className="flex gap-2 max-w-md mx-auto">
+          <h3 className="rl-section-title mb-3">Nomor resi atau nota dan kode akses</h3>
+          <p className="text-sm text-neutral-500 mb-4">Gunakan nomor dan kode pribadi yang diberikan toko.</p>
+          <form onSubmit={handleSubmit} className="grid gap-3 max-w-md mx-auto">
+            <label className="text-left text-xs font-semibold">Jenis pencarian
+              <select className="rl-select w-full" value={mode} disabled={loading} onChange={e => { setMode(e.target.value === 'nota' ? 'nota' : 'servis'); setResi(''); setAccess(''); setData(null); setError(null); setIsConnectionError(false); }}>
+                <option value="servis">Status servis</option>
+                <option value="nota">Nota transaksi</option>
+              </select>
+            </label>
             <input
               type="text"
               name="resi"
               value={resi}
               onChange={(e) => {
-                setResi(e.target.value.toUpperCase());
+                setData(null);
+                setResi(mode === 'servis' ? e.target.value.toUpperCase() : e.target.value);
                 setError(null);
                 setIsConnectionError(false);
               }}
-              placeholder="Contoh: PK-1234-5678"
+              aria-label={mode === 'servis' ? 'Nomor resi' : 'Nomor nota'} placeholder={mode === 'servis' ? 'Nomor resi, misalnya RLS00001' : 'Nomor nota dari toko'} maxLength={100}
               required
               className="rl-input text-center rl-mono uppercase tracking-wider font-semibold"
             />
+            <input type="password" required maxLength={39} autoComplete="off" aria-label="Kode akses" placeholder="Kode akses dari toko"
+              value={access} className="rl-input text-center rl-mono"
+              onChange={e => { setAccess(e.target.value); setData(null); setError(null); }} />
             <button
               type="submit"
-              disabled={loading || !resi.trim()}
+              disabled={loading || !resi.trim() || !access.trim()}
               className="btn-redline shrink-0"
             >
-              {loading ? 'Mencari...' : 'Lacak'}
+              {loading ? 'Mencari...' : mode === 'servis' ? 'Lacak' : 'Buka nota'}
             </button>
           </form>
 
@@ -136,7 +156,6 @@ export default function CekServisPage() {
                   <b className="rl-mono text-[#b01218] tnum font-bold">
                     {data.nomor_resi}
                   </b>{' '}
-                  &middot; {data.nama_customer}
                 </div>
               </div>
               <span className={`rl-pill ${getPillColor(data.status)}`}>
@@ -154,81 +173,11 @@ export default function CekServisPage() {
                 <CheckCircle className="w-5 h-5 text-[#178a46] shrink-0 mt-0.5" />
                 <div className="text-xs space-y-1">
                   <p className="font-bold text-sm text-[#178a46] mb-0.5">
-                    Servis Selesai &amp; Siap Diambil
+                    {data.status === 'Sudah Diambil' ? 'Servis sudah diambil' : 'Servis selesai & siap diambil'}
                   </p>
                   <p className="mb-0 text-emerald-800">
-                    Silakan datang ke toko Redline Komputer dengan membawa nomor resi atau bukti tanda terima servis ini.
+                    {data.status === 'Sudah Diambil' ? 'Unit telah tercatat diambil.' : 'Hubungi toko melalui WhatsApp sebelum mengambil unit.'}
                   </p>
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-3 pt-2">
-              <h3 className="rl-section-title text-sm">Rincian Kerusakan &amp; Tindakan</h3>
-              <div className="bg-neutral-50 p-4 rounded-lg border border-neutral-200 text-xs space-y-2">
-                <div>
-                  <span className="text-neutral-400">Keluhan:</span>
-                  <p className="text-neutral-800 font-medium mt-0.5">
-                    {data.keluhan || '—'}
-                  </p>
-                </div>
-                {data.catatan_solusi && (
-                  <div className="pt-2 border-t border-neutral-200/60">
-                    <span className="text-neutral-400">Tindakan Perbaikan:</span>
-                    <p className="text-neutral-800 font-medium mt-0.5">
-                      {data.catatan_solusi}
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {data.parts && data.parts.length > 0 && (
-              <div className="space-y-3 pt-2">
-                <h3 className="rl-section-title text-sm">Sparepart &amp; Biaya</h3>
-                <div className="border border-neutral-200 rounded-lg overflow-hidden">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-neutral-100 text-neutral-600 font-semibold border-b border-neutral-200">
-                      <tr>
-                        <th className="p-3">Item / Part</th>
-                        <th className="p-3 text-center">Qty</th>
-                        <th className="p-3 text-right">Biaya</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-neutral-100">
-                      {data.parts.map((p, idx) => (
-                        <tr key={idx} className="hover:bg-neutral-50/50">
-                          <td className="p-3 text-neutral-800 font-medium">
-                            {p.nama_part}
-                          </td>
-                          <td className="p-3 text-center text-neutral-500 rl-mono tnum">
-                            {p.jumlah}
-                          </td>
-                          <td className="p-3 text-right rl-mono font-semibold text-neutral-800 tnum">
-                            Rp {p.subtotal.toLocaleString('id-ID')}
-                          </td>
-                        </tr>
-                      ))}
-                      {data.biaya_service > 0 && (
-                        <tr className="hover:bg-neutral-50/50">
-                          <td colSpan={2} className="p-3 text-neutral-800 font-medium">
-                            Biaya Jasa Servis
-                          </td>
-                          <td className="p-3 text-right rl-mono font-semibold text-neutral-800 tnum">
-                            Rp {data.biaya_service.toLocaleString('id-ID')}
-                          </td>
-                        </tr>
-                      )}
-                      <tr className="bg-neutral-50 font-bold border-t-2 border-neutral-200">
-                        <td colSpan={2} className="p-3 text-neutral-900">
-                          Total Estimasi Biaya
-                        </td>
-                        <td className="p-3 text-right rl-mono text-sm text-[#b01218] tnum">
-                          Rp {data.total_biaya.toLocaleString('id-ID')}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
                 </div>
               </div>
             )}

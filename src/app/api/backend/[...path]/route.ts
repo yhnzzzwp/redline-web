@@ -1,94 +1,28 @@
-import { NextResponse } from 'next/server';
-import { backendBaseUrl, sessionToken, SESSION_COOKIE, headerAman, opsiCookieSesi } from '@/lib/server/Backend';
+import { backendBaseUrl, publicRoute, upstreamHeaders } from '@/lib/server/Backend';
 
-export const dynamic = 'force-dynamic';
+const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'application/json' };
 
-const METODE_DIIZINKAN = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
-const TANPA_BODY = new Set(['GET', 'DELETE']);
-
-/** Segmen path yang aman: tanpa traversal, tanpa karakter kendali atau garis miring. */
-function segmenValid(segmen: string): boolean {
-  if (segmen === '' || segmen === '.' || segmen === '..') return false;
-  return /^[A-Za-z0-9._~-]+$/.test(segmen);
-}
-
-/**
- * Proksi terautentikasi menuju Laravel.
- *
- * Browser memanggil /api/backend/<rute>; handler ini melampirkan Bearer token
- * dari cookie HttpOnly lalu meneruskannya. Konsekuensinya:
- *  - JavaScript tidak pernah memegang token (kebal pencurian lewat XSS);
- *  - alamat dan skema rute backend tidak terpapar ke browser;
- *  - seluruh panggilan menjadi same-origin, sehingga CORS tidak lagi
- *    dibutuhkan dan connect-src pada CSP cukup 'self'.
- */
-async function teruskan(
-  request: Request,
-  ctx: { params: Promise<{ path: string[] }> }
-): Promise<NextResponse> {
-  if (!METODE_DIIZINKAN.has(request.method)) {
-    return NextResponse.json(
-      { status: 'error', message: 'Metode tidak didukung.' },
-      { status: 405 }
-    );
-  }
-
+// No staff cookies, bearer tokens, arbitrary paths or client headers cross this boundary.
+async function run(request: Request, ctx: { params: Promise<{ path: string[] }> }) {
   const { path } = await ctx.params;
-
-  // Tanpa penyaringan ini, segmen seperti '..' bisa dipakai keluar dari
-  // prefix API dan menjadikan proksi ini alat SSRF ke jaringan internal.
-  if (!Array.isArray(path) || path.length === 0 || !path.every(segmenValid)) {
-    return NextResponse.json(
-      { status: 'error', message: 'Rute tidak valid.' },
-      { status: 400 }
-    );
+  if (!publicRoute(request.method, path)) {
+    return Response.json({ status: 'error', message: 'Rute tidak tersedia.' }, { status: 404, headers });
   }
-
-  const url = new URL(request.url);
-  const target = `${backendBaseUrl()}/${path.join('/')}${url.search}`;
-
-  const headers = headerAman(request.headers);
-  const token = await sessionToken();
-  if (token) headers.set('Authorization', `Bearer ${token}`);
-
-  let upstream: Response;
   try {
-    upstream = await fetch(target, {
-      method: request.method,
-      headers,
-      body: TANPA_BODY.has(request.method) ? undefined : await request.text(),
-      cache: 'no-store',
-      // Jangan ikuti pengalihan: pengalihan dari backend tidak boleh
-      // dipakai untuk menyeret proksi ini ke host lain.
-      redirect: 'manual',
+    const query = request.method === 'GET' ? new URL(request.url).search : '';
+    const result = await fetch(backendBaseUrl() + '/' + path.join('/') + query, {
+      method: request.method, headers: upstreamHeaders(request.headers),
+      body: request.method === 'POST' ? await request.text() : undefined,
+      cache: 'no-store', redirect: 'error',
     });
+    if (!result.headers.get('content-type')?.includes('application/json')) throw new Error();
+    const outgoing = new Headers(headers);
+    if (result.status === 429) outgoing.set('Retry-After', result.headers.get('Retry-After') || '60');
+    return new Response(result.body, { status: result.status, headers: outgoing });
   } catch {
-    return NextResponse.json(
-      { status: 'error', message: 'Backend tidak dapat dihubungi.' },
-      { status: 502 }
-    );
+    return Response.json({ status: 'error', message: 'Layanan belum tersedia.' }, { status: 502, headers });
   }
-
-  const teks = await upstream.text();
-
-  const res = new NextResponse(teks, {
-    status: upstream.status,
-    headers: {
-      'Content-Type': upstream.headers.get('content-type') ?? 'application/json',
-    },
-  });
-
-  // Backend menolak token -> buang sesi lokal, supaya antarmuka tidak terus
-  // menampilkan layar terproteksi dengan kredensial yang sudah mati.
-  if (upstream.status === 401) {
-    res.cookies.set(SESSION_COOKIE, '', opsiCookieSesi(0));
-  }
-
-  return res;
 }
 
-export const GET = teruskan;
-export const POST = teruskan;
-export const PUT = teruskan;
-export const PATCH = teruskan;
-export const DELETE = teruskan;
+export const GET = run;
+export const POST = run;

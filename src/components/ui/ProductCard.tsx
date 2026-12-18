@@ -14,6 +14,12 @@ export default function ProductCard({ produk }: { produk: Produk }) {
           <span className="rl-mono font-medium">{produk.sku || '—'}</span>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2 text-[11px] mb-2">
+          {produk.merk && <span className="font-semibold text-neutral-600">{produk.merk}</span>}
+          <span className={`rl-pill ${produk.tersedia === true ? 'rl-pill-green' : produk.tersedia === false ? 'rl-pill-gray' : 'rl-pill-amber'}`}>
+            {produk.tersedia === true ? 'Tersedia' : produk.tersedia === false ? 'Tidak tersedia' : 'Konfirmasi stok'}
+          </span>
+        </div>
         <h3 className="text-[15.5px] font-bold leading-snug mb-2">
           <Link
             href={`/katalog/${produk.id}`}
