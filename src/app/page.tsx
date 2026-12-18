@@ -7,6 +7,8 @@ import ProductCard from '@/components/ui/ProductCard';
 import PromoCarousel from '@/components/ui/PromoCarousel';
 import { useConnection } from '@/lib/connection';
 import { Filter, ChevronDown } from 'lucide-react';
+import { catalogState } from '@/lib/catalogState';
+import { createGeneralWhatsAppLink } from '@/lib/whatsapp';
 
 export default function HomePage() {
   const { isOnline } = useConnection();
@@ -20,12 +22,13 @@ export default function HomePage() {
   const [page, setPage] = useState(1);
   const [lastPage, setLastPage] = useState(1);
   const [catalogError, setCatalogError] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     async function initData() {
       const [categoriesData, promosData] = await Promise.all([
-        fetchKategori(),
-        fetchPromos(),
+        fetchKategori().catch(() => []),
+        fetchPromos().catch(() => []),
       ]);
       if (categoriesData.length > 0) setCategories(categoriesData);
       if (promosData.length > 0) setPromos(promosData);
@@ -40,7 +43,7 @@ export default function HomePage() {
       setLoading(true);
       setCatalogError(false);
       try {
-        const res = await fetchKatalog({ kategori: selectedCategory, cari: searchTerm || undefined, page });
+        const res = await fetchKatalog({ kategori: selectedCategory, cari: searchTerm.trim() || undefined, page });
         if (active) {
           setProducts(res.data);
           setLastPage(res.pagination.last_page);
@@ -57,7 +60,7 @@ export default function HomePage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [selectedCategory, searchTerm, page, isOnline]);
+  }, [selectedCategory, searchTerm, page, isOnline, retry]);
 
   const handleResetFilter = () => {
     setSelectedCategory(undefined);
@@ -66,6 +69,7 @@ export default function HomePage() {
   };
 
   const displayedPromos = isOnline ? promos : [];
+  const state = catalogState(loading, catalogError, products.length, Boolean(selectedCategory || searchTerm.trim()));
 
   return (
     <div>
@@ -190,7 +194,7 @@ export default function HomePage() {
           </div>
 
           <div className="lg:col-span-9" data-reveal>
-            {loading ? (
+            {state === 'loading' ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                 {[...Array(6)].map((_, i) => (
                   <div
@@ -199,9 +203,18 @@ export default function HomePage() {
                   />
                 ))}
               </div>
-            ) : catalogError ? (
-              <div className="rl-card p-8 text-center text-sm text-neutral-600">Katalog belum dapat dimuat. Silakan konfirmasi produk melalui WhatsApp.</div>
-            ) : products.length === 0 ? (
+            ) : state === 'error' ? (
+              <div role="alert" className="rl-card p-8 text-center space-y-3 text-sm text-neutral-600">
+                <p>Katalog belum dapat dimuat. Periksa koneksi atau coba kembali.</p>
+                <button type="button" onClick={() => setRetry(n => n + 1)} className="btn-ghost rl-btn-sm">Coba Lagi</button>
+              </div>
+            ) : state === 'empty' ? (
+              <div className="rl-card p-12 text-center space-y-3">
+                <p className="text-sm font-semibold text-neutral-800">Katalog belum berisi produk.</p>
+                <p className="text-xs text-neutral-500">Silakan hubungi toko untuk menanyakan ketersediaan barang.</p>
+                <a href={createGeneralWhatsAppLink()} target="_blank" rel="noopener noreferrer" className="btn-redline rl-btn-sm inline-flex">Tanya melalui WhatsApp</a>
+              </div>
+            ) : state === 'no-match' ? (
               <div className="rl-card p-12 text-center text-neutral-400">
                 <p className="text-sm mb-2">Tidak ada produk yang cocok dengan filter.</p>
                 <button

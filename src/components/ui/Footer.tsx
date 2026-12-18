@@ -28,6 +28,9 @@ export default function Footer() {
             <Link href="/about" className="hover:text-[#b01218]">
               Tentang Kami
             </Link>
+            <Link href="/privasi" className="hover:text-[#b01218]">
+              Informasi Privasi
+            </Link>
           </div>
 
           <div className="md:col-span-3 space-y-2">

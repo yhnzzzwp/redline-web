@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { createGeneralWhatsAppLink } from '@/lib/whatsapp';
 import { MapPin, MessageCircle } from 'lucide-react';
 
@@ -104,20 +103,6 @@ export default function AboutPage() {
           </div>
         </div>
 
-        <div className="rl-card p-6 md:p-8 text-center space-y-3" data-reveal>
-          <div className="rl-kicker mb-1">
-            Segera <b>hadir</b>
-          </div>
-          <h2 className="rl-title-lg text-[#b01218] mb-2">Lini Baru: Toko Ikan</h2>
-          <p className="text-neutral-500 text-xs max-w-sm mx-auto leading-relaxed">
-            Redline Komputer sedang memperluas layanan ke penjualan ikan. Pantau terus, segera hadir!
-          </p>
-          <div className="pt-2">
-            <Link href="/toko-ikan" className="btn-redline text-xs font-bold inline-flex">
-              Kunjungi Toko Ikan
-            </Link>
-          </div>
-        </div>
       </div>
     </div>
   );

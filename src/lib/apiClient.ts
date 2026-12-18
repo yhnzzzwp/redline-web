@@ -4,8 +4,6 @@ function apiBase() {
   return '/api/backend';
 }
 
-const paginationKosong = { current_page: 1, last_page: 1, total: 0 };
-
 export async function fetchKatalog(params?: {
   kategori?: number;
   cari?: string;
@@ -21,10 +19,13 @@ export async function fetchKatalog(params?: {
     throw new Error('Katalog belum tersedia.');
   }
   const json = await res.json();
-  return {
-    data: Array.isArray(json.data) ? json.data : [],
-    pagination: json.pagination || paginationKosong,
-  };
+  const pagination = json.pagination;
+  if (json.status !== 'success' || !Array.isArray(json.data) || !pagination ||
+      !Number.isInteger(pagination.last_page) || pagination.last_page < 1 ||
+      !Number.isInteger(pagination.total) || pagination.total < 0) {
+    throw new Error('Respons katalog tidak valid.');
+  }
+  return { data: json.data, pagination };
 }
 
 export async function fetchKategori(): Promise<Kategori[]> {

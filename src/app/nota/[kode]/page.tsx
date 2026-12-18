@@ -1,8 +1,9 @@
 'use client';
 
-import { use, useEffect, useState } from 'react';
+import { use, useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { lookup } from '@/lib/apiClient';
+import { takeReceiptAccess } from '@/lib/receiptAccess';
 import { Download, Printer, CheckCircle, ArrowLeft } from 'lucide-react';
 import { downloadReceiptPDF, type ReceiptData } from '@/lib/PdfReceipt';
 
@@ -27,22 +28,47 @@ export default function NotaPublikPage({
     created_at: string | null;
     items: { nama_item: string; jumlah: number; harga: number; subtotal: number; tipe: string }[];
   };
-  const [result, setResult] = useState<{ ref: string; data?: Nota; unavailable?: boolean } | null>(null);
+  const [result, setResult] = useState<{ ref: string; data?: Nota; unavailable?: boolean; denied?: boolean } | null>(null);
+  const [access, setAccess] = useState('');
+  const sequence = useRef(0);
+  const initial = useRef<{ ref: string; grant: string | null } | null>(null);
   useEffect(() => {
     let active = true;
-    // A URL fragment is not sent to the hosting server or included in the request path.
-    const grant = new URLSearchParams(window.location.hash.slice(1)).get('akses');
+    const requestId = ++sequence.current;
+    if (initial.current?.ref !== kode) {
+      // Compatibility for old links: consume the fragment once, then erase it
+      // from the current browser address/history. New links never contain it.
+      const legacy = new URLSearchParams(window.location.hash.slice(1)).get('akses');
+      if (legacy !== null) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+      initial.current = { ref: kode, grant: takeReceiptAccess(kode) ?? legacy };
+    }
+    const grant = initial.current.grant;
     if (!grant) {
-      void Promise.resolve().then(() => { if (active) setResult({ ref: kode }); });
+      void Promise.resolve().then(() => { if (active && sequence.current === requestId) setResult({ ref: kode }); });
     } else {
       lookup<Nota>('nota', kode, grant).then(data => {
-        if (active) setResult({ ref: kode, data });
-      }).catch(error => {
-        if (active) setResult({ ref: kode, unavailable: error.message !== 'denied' });
-      });
+        if (active && sequence.current === requestId) setResult({ ref: kode, data });
+      }).catch((error: unknown) => {
+        if (active && sequence.current === requestId) setResult({ ref: kode, unavailable: !(error instanceof Error && error.message === 'denied'), denied: error instanceof Error && error.message === 'denied' });
+      }).finally(() => { if (active && sequence.current === requestId && initial.current) initial.current.grant = null; });
     }
     return () => { active = false; };
   }, [kode]);
+
+  const submitCode = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!access.trim()) return;
+    const grant = access.trim();
+    setAccess('');
+    setResult(null);
+    const requestId = ++sequence.current;
+    try {
+      const data = await lookup<Nota>('nota', kode, grant);
+      if (sequence.current === requestId) setResult({ ref: kode, data });
+    } catch (error) {
+      if (sequence.current === requestId) setResult({ ref: kode, unavailable: !(error instanceof Error && error.message === 'denied'), denied: error instanceof Error && error.message === 'denied' });
+    }
+  };
   const loading = result?.ref !== kode;
   const data = !loading ? result?.data : undefined;
 
@@ -80,18 +106,25 @@ export default function NotaPublikPage({
         <div className="w-full max-w-md text-center space-y-3">
           <span className="rl-logo text-xl text-[#de1f26]">REDL<i>INE</i></span>
           <h1 className="font-bold text-sm uppercase tracking-wider text-neutral-900">
-            Nota tidak dapat dibuka
+            Buka nota pribadi
           </h1>
           <p className="text-xs text-neutral-500">
             {result?.unavailable ? 'Layanan belum tersedia. Coba lagi nanti.' :
-              'Gunakan tautan pribadi dari toko. Jika tautan lama atau sudah kedaluwarsa, minta tautan baru.'}
+              result?.denied ? 'Nomor atau kode akses tidak sesuai atau sudah kedaluwarsa.' : 'Masukkan kode akses pribadi dari toko.'}
           </p>
+          <form onSubmit={submitCode} className="rl-card p-4 space-y-3 text-left">
+            <p className="text-xs text-neutral-600 break-all">Nomor nota: <strong>{kode}</strong></p>
+            <label htmlFor="nota-access" className="rl-label">Kode akses pribadi</label>
+            <input id="nota-access" type="password" autoComplete="off" value={access} onChange={e => setAccess(e.target.value)} maxLength={39} required className="rl-input w-full" />
+            <button type="submit" disabled={!access.trim()} className="btn-redline w-full">Buka nota</button>
+            <p className="text-xs text-neutral-500"><Link href="/privasi" className="underline">Informasi privasi</Link></p>
+          </form>
           <Link
             href="/cek-servis"
             className="text-xs font-semibold text-neutral-500 hover:text-neutral-900 inline-flex items-center gap-1 no-underline"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Masukkan nomor dan kode akses</span>
+            <span>Gunakan nomor nota yang lain</span>
           </Link>
         </div>
       </div>

@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { handoffReceiptAccess } from '@/lib/receiptAccess';
 import { fetchCekServis } from '@/lib/apiClient';
 import { ServiceDetail } from '@/types';
 import ServiceTimeline from '@/components/ui/ServiceTimeline';
@@ -23,7 +25,9 @@ export default function CekServisPage() {
     if (!resi.trim() || !access.trim() || loading) return;
     if (mode === 'nota') {
       if (!/^[A-Za-z0-9._~-]{1,100}$/.test(resi.trim())) { setError('Nomor nota tidak valid.'); return; }
-      router.push(`/nota/${encodeURIComponent(resi.trim())}#${new URLSearchParams({ akses: access.trim() })}`);
+      handoffReceiptAccess(resi.trim(), access.trim());
+      setAccess('');
+      router.push(`/nota/${encodeURIComponent(resi.trim())}`);
       return;
     }
 
@@ -35,6 +39,7 @@ export default function CekServisPage() {
     const res = await fetchCekServis(resi.trim(), access);
     if (res.success && res.data) {
       setData(res.data);
+      setAccess('');
     } else {
       if (res.isConnectionError) {
         setIsConnectionError(true);
@@ -77,6 +82,7 @@ export default function CekServisPage() {
               </select>
             </label>
             <input
+              disabled={loading}
               type="text"
               name="resi"
               value={resi}
@@ -90,7 +96,7 @@ export default function CekServisPage() {
               required
               className="rl-input text-center rl-mono uppercase tracking-wider font-semibold"
             />
-            <input type="password" required maxLength={39} autoComplete="off" aria-label="Kode akses" placeholder="Kode akses dari toko"
+            <input type="password" disabled={loading} required maxLength={39} autoComplete="off" aria-label="Kode akses" placeholder="Kode akses dari toko"
               value={access} className="rl-input text-center rl-mono"
               onChange={e => { setAccess(e.target.value); setData(null); setError(null); }} />
             <button
@@ -101,6 +107,7 @@ export default function CekServisPage() {
               {loading ? 'Mencari...' : mode === 'servis' ? 'Lacak' : 'Buka nota'}
             </button>
           </form>
+          <p className="mt-3 text-xs text-neutral-500">Jaga kerahasiaan kode akses. <Link href="/privasi" className="underline">Informasi privasi</Link>.</p>
 
           {error && !isConnectionError && (
             <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs font-semibold text-amber-900 flex items-center justify-center gap-2 max-w-md mx-auto">
@@ -119,7 +126,7 @@ export default function CekServisPage() {
             <div className="space-y-1.5">
               <h3 className="rl-title-md text-amber-950">Layanan Servis &amp; Maintenance</h3>
               <p className="text-xs text-amber-800/90 max-w-md mx-auto leading-relaxed">
-                Sistem database pelacakan servis sedang dalam tahap pemeliharaan rutin (Maintenance). Silakan coba beberapa saat lagi atau hubungi teknisi kami secara langsung.
+                Layanan pelacakan belum dapat diakses. Silakan coba beberapa saat lagi atau hubungi teknisi kami secara langsung.
               </p>
             </div>
             <div className="flex items-center justify-center gap-3 pt-2 flex-wrap">
